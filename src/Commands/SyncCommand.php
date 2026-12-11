@@ -6,6 +6,7 @@ namespace InnoGE\LaravelMsGraphMailbox\Commands;
 
 use Illuminate\Console\Command;
 use InnoGE\LaravelMsGraphMailbox\Jobs\SyncFolder;
+use InnoGE\LaravelMsGraphMailbox\MailboxConfig;
 use InnoGE\LaravelMsGraphMailbox\Models\MailboxFolder;
 
 /** @internal */
@@ -25,7 +26,7 @@ final class SyncCommand extends Command
 
         $queued = 0;
 
-        MailboxFolder::query()
+        MailboxConfig::folderModel()::query()
             ->forMailbox(is_string($mailbox) ? $mailbox : null)
             ->when(is_string($folder) ? $folder : null, fn ($query, string $folder) => $query->where('folder', $folder))
             ->each(function (MailboxFolder $folder) use (&$queued): void {

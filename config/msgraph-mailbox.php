@@ -1,5 +1,8 @@
 <?php
 
+use InnoGE\LaravelMsGraphMailbox\Models\MailboxFolder;
+use InnoGE\LaravelMsGraphMailbox\Models\MailboxMessage;
+
 return [
 
     /*
@@ -155,5 +158,15 @@ return [
          * AttachmentTooLargeException instead. Null removes the limit.
          */
         'max_bytes' => 25 * 1024 * 1024,
+    ],
+
+    /*
+     * The models that store the observed folders and the messages the delta sync has seen. To add
+     * relations, scopes or a different database connection, extend the package's model and set your
+     * class here. The class should be equal be or extend the model it replaces.
+     */
+    'models' => [
+        'folder' => MailboxFolder::class,
+        'message' => MailboxMessage::class,
     ],
 ];

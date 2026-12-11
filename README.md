@@ -15,6 +15,7 @@
     - [Going Live](#going-live)
     - [Scheduling the Commands Yourself](#scheduling-the-commands-yourself)
     - [Registering the Webhook Route Yourself](#registering-the-webhook-route-yourself)
+    - [Using Your Own Models](#using-your-own-models)
 - [Receiving Messages](#receiving-messages)
 - [Working With Messages](#working-with-messages)
     - [Reading Messages](#reading-messages)
@@ -224,6 +225,37 @@ Route::domain('hooks.example.com')->group(function () {
 Keep the route out of the `web` group, Microsoft's requests would fail the CSRF check, and don't rate limit it:
 Microsoft retries rejected notifications and eventually drops subscriptions that keep failing. Disabling webhooks
 entirely with `MSGRAPH_MAILBOX_WEBHOOKS=false` removes the route as well.
+
+<a name="using-your-own-models"></a>
+### Using Your Own Models
+
+The package stores the observed folders in the `mailbox_folders` table and the messages the delta sync has seen in
+the `mailbox_messages` table, through its `MailboxFolder` and `MailboxMessage` models. To add relations, scopes or a
+different database connection, extend those models:
+
+```php
+namespace App\Models;
+
+use InnoGE\LaravelMsGraphMailbox\Models\MailboxFolder as BaseMailboxFolder;
+
+class MailboxFolder extends BaseMailboxFolder
+{
+    protected $connection = 'mail';
+}
+```
+
+Then set your classes in the `models` option of the `config/msgraph-mailbox.php` configuration file. Every class
+must be or extend the model it replaces:
+
+```php
+'models' => [
+    'folder' => \App\Models\MailboxFolder::class,
+    'message' => \InnoGE\LaravelMsGraphMailbox\Models\MailboxMessage::class,
+],
+```
+
+Your models keep using the package's tables, whatever their class names. Override `$table` in your model to store
+them elsewhere.
 
 <a name="receiving-messages"></a>
 ## Receiving Messages

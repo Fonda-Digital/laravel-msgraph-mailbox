@@ -34,7 +34,7 @@ final readonly class Subscriptions
 
         foreach ($this->mailboxes->observed() as $mailbox) {
             foreach ($mailbox->folders as $folder) {
-                $row = MailboxFolder::query()->firstOrNew(['mailbox' => $mailbox->address, 'folder' => Folders::key($folder)]);
+                $row = MailboxConfig::folderModel()::query()->firstOrNew(['mailbox' => $mailbox->address, 'folder' => Folders::key($folder)]);
                 $row->change_types = collect($mailbox->changeTypes);
                 $changeTypesChanged = $row->exists && $row->isDirty('change_types');
 
@@ -52,7 +52,7 @@ final readonly class Subscriptions
             }
         }
 
-        MailboxFolder::query()
+        MailboxConfig::folderModel()::query()
             ->whereNotIn('id', $observed)
             ->eachById(function (MailboxFolder $row) use (&$actions): void {
                 $actions[] = $this->attempt($row, function () use ($row): string {

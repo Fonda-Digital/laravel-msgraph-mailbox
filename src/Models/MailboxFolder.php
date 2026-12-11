@@ -13,9 +13,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use InnoGE\LaravelMsGraphMailbox\Enums\ChangeType;
+use InnoGE\LaravelMsGraphMailbox\MailboxConfig;
 use InnoGE\LaravelMsGraphMailbox\ObservedMailbox;
 
 /**
+ * Extend this model and set it as models.folder in the msgraph-mailbox config to customize it.
+ *
  * @property int $id
  * @property string $mailbox
  * @property string $folder
@@ -29,11 +32,11 @@ use InnoGE\LaravelMsGraphMailbox\ObservedMailbox;
  * @property CarbonImmutable|null $baselined_at
  * @property CarbonImmutable|null $last_notification_at
  * @property CarbonImmutable|null $last_synced_at
- *
- * @internal
  */
-final class MailboxFolder extends Model
+class MailboxFolder extends Model
 {
+    protected $table = 'mailbox_folders';
+
     protected $fillable = ['mailbox', 'folder', 'change_types'];
 
     protected $hidden = ['client_state_hash', 'delta_link'];
@@ -43,7 +46,7 @@ final class MailboxFolder extends Model
      */
     public function messages(): HasMany
     {
-        return $this->hasMany(MailboxMessage::class);
+        return $this->hasMany(MailboxConfig::messageModel(), 'mailbox_folder_id');
     }
 
     public function reports(ChangeType $type): bool

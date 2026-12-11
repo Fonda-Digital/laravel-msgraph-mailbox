@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace InnoGE\LaravelMsGraphMailbox\Commands;
 
 use Illuminate\Console\Command;
+use InnoGE\LaravelMsGraphMailbox\MailboxConfig;
 use InnoGE\LaravelMsGraphMailbox\Models\MailboxFolder;
 use InnoGE\LaravelMsGraphMailbox\Subscriptions;
 
@@ -21,7 +22,7 @@ final class UnsubscribeCommand extends Command
 
         $deleted = 0;
 
-        MailboxFolder::query()
+        MailboxConfig::folderModel()::query()
             ->whereNotNull('subscription_id')
             ->forMailbox(is_string($mailbox) ? $mailbox : null)
             ->eachById(function (MailboxFolder $folder) use (&$deleted): void {
