@@ -2,6 +2,14 @@
 
 All notable changes to `laravel-msgraph-mailbox` will be documented in this file.
 
+## v1.2.0 - 2026-12-12
+
+### What's Changed
+
+* Let apps use their own folder and message models by @geisi in https://github.com/InnoGE/laravel-msgraph-mailbox/pull/9
+
+**Full Changelog**: https://github.com/InnoGE/laravel-msgraph-mailbox/compare/v1.1.0...v1.2.0
+
 ## v1.1.0 - 2026-11-13
 
 ### What's Changed
