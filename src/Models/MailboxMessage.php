@@ -4,26 +4,14 @@ declare(strict_types=1);
 
 namespace InnoGE\LaravelMsGraphMailbox\Models;
 
-use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
+use InnoGE\LaravelMsGraphMailbox\Contracts\MailboxMessage as MailboxMessageContract;
+use InnoGE\LaravelMsGraphMailbox\Models\Concerns\InteractsWithMailboxMessage;
 
-/**
- * @property int $id
- * @property int $mailbox_folder_id
- * @property string $message_id
- * @property string|null $change_key
- * @property CarbonImmutable $seen_at
- *
- * @internal
- */
-final class MailboxMessage extends Model
+/** @internal */
+final class MailboxMessage extends Model implements MailboxMessageContract
 {
-    public $timestamps = false;
+    use InteractsWithMailboxMessage;
 
     protected $fillable = ['mailbox_folder_id', 'message_id', 'change_key', 'seen_at'];
-
-    protected function casts(): array
-    {
-        return ['seen_at' => 'immutable_datetime'];
-    }
 }

@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace InnoGE\LaravelMsGraphMailbox\Testing;
 
 use Illuminate\Support\Str;
+use InnoGE\LaravelMsGraphMailbox\Contracts\MailboxFolder;
 use InnoGE\LaravelMsGraphMailbox\Enums\ChangeType;
 use InnoGE\LaravelMsGraphMailbox\Enums\LifecycleEvent;
-use InnoGE\LaravelMsGraphMailbox\Models\MailboxFolder;
 
 final class WebhookPayload
 {

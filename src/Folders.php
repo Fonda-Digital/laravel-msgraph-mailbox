@@ -8,9 +8,9 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 use InnoGE\LaravelMsGraphMail\Graph\GraphClient;
 use InnoGE\LaravelMsGraphMail\Graph\InvalidResponseException;
+use InnoGE\LaravelMsGraphMailbox\Contracts\MailboxFolder;
 use InnoGE\LaravelMsGraphMailbox\Enums\WellKnownFolder;
 use InnoGE\LaravelMsGraphMailbox\Exceptions\FolderNotFoundException;
-use InnoGE\LaravelMsGraphMailbox\Models\MailboxFolder;
 use InvalidArgumentException;
 
 /** @internal */

@@ -8,10 +8,11 @@ use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Http\Client\Response;
-use Illuminate\Support\Facades\DB;
 use InnoGE\LaravelMsGraphMail\Graph\GraphClient;
 use InnoGE\LaravelMsGraphMail\Graph\InvalidResponseException;
 use InnoGE\LaravelMsGraphMail\Graph\UntrustedGraphLinkException;
+use InnoGE\LaravelMsGraphMailbox\Contracts\MailboxFolder;
+use InnoGE\LaravelMsGraphMailbox\Contracts\MailboxMessage;
 use InnoGE\LaravelMsGraphMailbox\Enums\ChangeType;
 use InnoGE\LaravelMsGraphMailbox\Enums\WellKnownFolder;
 use InnoGE\LaravelMsGraphMailbox\Events\MessageChanged;
@@ -21,8 +22,7 @@ use InnoGE\LaravelMsGraphMailbox\Events\MessageMoved;
 use InnoGE\LaravelMsGraphMailbox\Events\MessagePermanentlyDeleted;
 use InnoGE\LaravelMsGraphMailbox\Events\MessageReceived;
 use InnoGE\LaravelMsGraphMailbox\Folders;
-use InnoGE\LaravelMsGraphMailbox\Models\MailboxFolder;
-use InnoGE\LaravelMsGraphMailbox\Models\MailboxMessage;
+use InnoGE\LaravelMsGraphMailbox\MailboxModels;
 
 /** @internal */
 final readonly class DeltaSync
@@ -105,7 +105,7 @@ final readonly class DeltaSync
         $items = array_filter($items, fn (mixed $item) => is_array($item) && is_string($item['id'] ?? null));
 
         $tracked = [];
-        $folder->messages()
+        MailboxModels::messagesOf($folder)->getQuery()
             ->whereIn('message_id', array_column($items, 'id'))
             ->each(function (MailboxMessage $message) use (&$tracked): void {
                 $tracked[$message->message_id] = $message;
@@ -136,7 +136,7 @@ final readonly class DeltaSync
         if ($tracked === null) {
             $this->record(
                 $folder,
-                fn () => $folder->messages()->create(['message_id' => $messageId, 'change_key' => $changeKey, 'seen_at' => $seenAt]),
+                fn () => MailboxModels::messagesOf($folder)->forceCreate(['message_id' => $messageId, 'change_key' => $changeKey, 'seen_at' => $seenAt]),
                 $folder->reports(ChangeType::Created) ? new MessageReceived($folder->mailbox, $folder->folder, $messageId) : null,
             );
 
@@ -147,7 +147,7 @@ final readonly class DeltaSync
 
         $this->record(
             $folder,
-            fn () => $tracked->update(['change_key' => $changeKey, 'seen_at' => $seenAt]),
+            fn () => $tracked->forceFill(['change_key' => $changeKey, 'seen_at' => $seenAt])->save(),
             $changed && $folder->reports(ChangeType::Updated) ? new MessageChanged($folder->mailbox, $folder->folder, $messageId) : null,
         );
     }
@@ -201,14 +201,15 @@ final readonly class DeltaSync
 
     private function removeUnseen(MailboxFolder $folder): void
     {
-        $folder->messages()
+        MailboxModels::messagesOf($folder)->getQuery()
             ->where('seen_at', '<', $folder->walk_started_at)
             ->eachById(fn (MailboxMessage $tracked) => $this->remove($folder, $tracked));
     }
 
     private function record(MailboxFolder $folder, Closure $write, ?MessageEvent $event): void
     {
-        DB::transaction(function () use ($write, $event): void {
+        // The write and its event commit together on the models' connection, which an app model may set.
+        $folder->getConnection()->transaction(function () use ($write, $event): void {
             $write();
 
             if ($event !== null) {

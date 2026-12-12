@@ -10,8 +10,8 @@ use Exception;
 use Illuminate\Support\Str;
 use InnoGE\LaravelMsGraphMail\Graph\GraphClient;
 use InnoGE\LaravelMsGraphMail\Graph\InvalidResponseException;
+use InnoGE\LaravelMsGraphMailbox\Contracts\MailboxFolder;
 use InnoGE\LaravelMsGraphMailbox\Enums\ChangeType;
-use InnoGE\LaravelMsGraphMailbox\Models\MailboxFolder;
 
 /** @internal */
 final readonly class Subscriptions
@@ -34,7 +34,8 @@ final readonly class Subscriptions
 
         foreach ($this->mailboxes->observed() as $mailbox) {
             foreach ($mailbox->folders as $folder) {
-                $row = MailboxFolder::query()->firstOrNew(['mailbox' => $mailbox->address, 'folder' => Folders::key($folder)]);
+                $key = ['mailbox' => $mailbox->address, 'folder' => Folders::key($folder)];
+                $row = MailboxModels::folders()->where($key)->first() ?? MailboxModels::folders()->newModelInstance()->forceFill($key);
                 $row->change_types = collect($mailbox->changeTypes);
                 $changeTypesChanged = $row->exists && $row->isDirty('change_types');
 
@@ -52,7 +53,7 @@ final readonly class Subscriptions
             }
         }
 
-        MailboxFolder::query()
+        MailboxModels::folders()
             ->whereNotIn('id', $observed)
             ->eachById(function (MailboxFolder $row) use (&$actions): void {
                 $actions[] = $this->attempt($row, function () use ($row): string {

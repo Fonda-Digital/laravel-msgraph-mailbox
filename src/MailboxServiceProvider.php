@@ -66,6 +66,8 @@ final class MailboxServiceProvider extends PackageServiceProvider
 
     public function packageBooted(): void
     {
+        MailboxModels::validate();
+
         if (config()->boolean('msgraph-mailbox.webhooks.enabled') && config()->boolean('msgraph-mailbox.webhooks.register_route')) {
             $this->app->make(MailboxManager::class)->routes();
         }

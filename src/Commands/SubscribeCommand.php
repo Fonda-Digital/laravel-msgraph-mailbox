@@ -6,7 +6,7 @@ namespace InnoGE\LaravelMsGraphMailbox\Commands;
 
 use Illuminate\Console\Command;
 use InnoGE\LaravelMsGraphMailbox\MailboxManager;
-use InnoGE\LaravelMsGraphMailbox\Models\MailboxFolder;
+use InnoGE\LaravelMsGraphMailbox\MailboxModels;
 use InnoGE\LaravelMsGraphMailbox\Subscriptions;
 
 /** @internal */
@@ -18,7 +18,7 @@ final class SubscribeCommand extends Command
 
     public function handle(MailboxManager $mailboxes): int
     {
-        if ($mailboxes->observed() === [] && ! MailboxFolder::query()->exists()) {
+        if ($mailboxes->observed() === [] && ! MailboxModels::folders()->exists()) {
             $this->components->info('No mailboxes are observed.');
 
             return self::SUCCESS;

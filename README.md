@@ -15,6 +15,7 @@
     - [Going Live](#going-live)
     - [Scheduling the Commands Yourself](#scheduling-the-commands-yourself)
     - [Registering the Webhook Route Yourself](#registering-the-webhook-route-yourself)
+    - [Using Your Own Models](#using-your-own-models)
 - [Receiving Messages](#receiving-messages)
 - [Working With Messages](#working-with-messages)
     - [Reading Messages](#reading-messages)
@@ -224,6 +225,41 @@ Route::domain('hooks.example.com')->group(function () {
 Keep the route out of the `web` group, Microsoft's requests would fail the CSRF check, and don't rate limit it:
 Microsoft retries rejected notifications and eventually drops subscriptions that keep failing. Disabling webhooks
 entirely with `MSGRAPH_MAILBOX_WEBHOOKS=false` removes the route as well.
+
+<a name="using-your-own-models"></a>
+### Using Your Own Models
+
+The package stores the observed folders in the `mailbox_folders` table and the messages the delta sync has seen in the
+`mailbox_messages` table. To add relations, scopes or a different database connection, use your own Eloquent models:
+implement the package's contract with its matching trait, the model may extend any base model of your app:
+
+```php
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use InnoGE\LaravelMsGraphMailbox\Contracts\MailboxFolder as MailboxFolderContract;
+use InnoGE\LaravelMsGraphMailbox\Models\Concerns\InteractsWithMailboxFolder;
+
+class MailboxFolder extends Model implements MailboxFolderContract
+{
+    use InteractsWithMailboxFolder;
+
+    protected $connection = 'mail';
+}
+```
+
+Then set your class in the `models` option of the `config/msgraph-mailbox.php` configuration file. A message model
+implements `Contracts\MailboxMessage` with the `InteractsWithMailboxMessage` trait and goes under `message`:
+
+```php
+'models' => [
+    'folder' => \App\Models\MailboxFolder::class,
+],
+```
+
+Your models keep the package's table names. Messages are stored on the folder model's connection, a message model with
+a different connection is rejected, so with a custom `$connection` run the published migration on that connection too,
+by setting the same `$connection` in the migration.
 
 <a name="receiving-messages"></a>
 ## Receiving Messages

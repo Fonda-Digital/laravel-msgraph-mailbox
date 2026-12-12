@@ -6,7 +6,7 @@ namespace InnoGE\LaravelMsGraphMailbox\Jobs;
 
 use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Queue\Middleware\WithoutOverlapping;
-use InnoGE\LaravelMsGraphMailbox\Models\MailboxFolder;
+use InnoGE\LaravelMsGraphMailbox\Contracts\MailboxFolder;
 use InnoGE\LaravelMsGraphMailbox\Sync\DeltaSync;
 
 /** @internal */

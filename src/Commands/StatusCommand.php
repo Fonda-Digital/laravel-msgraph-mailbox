@@ -6,8 +6,9 @@ namespace InnoGE\LaravelMsGraphMailbox\Commands;
 
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
+use InnoGE\LaravelMsGraphMailbox\Contracts\MailboxFolder;
 use InnoGE\LaravelMsGraphMailbox\Enums\ChangeType;
-use InnoGE\LaravelMsGraphMailbox\Models\MailboxFolder;
+use InnoGE\LaravelMsGraphMailbox\MailboxModels;
 
 /** @internal */
 final class StatusCommand extends Command
@@ -22,7 +23,7 @@ final class StatusCommand extends Command
         $warnings = [];
         $rows = [];
 
-        MailboxFolder::query()->orderBy('mailbox')->orderBy('folder')->each(function (MailboxFolder $folder) use ($webhooks, &$warnings, &$rows): void {
+        MailboxModels::folders()->orderBy('mailbox')->orderBy('folder')->each(function (MailboxFolder $folder) use ($webhooks, &$warnings, &$rows): void {
             $name = "{$folder->mailbox} {$folder->folder}";
 
             if ($webhooks && ($folder->subscription_expires_at === null || $folder->subscription_expires_at->isBefore(CarbonImmutable::now()->addHour()))) {

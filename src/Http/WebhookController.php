@@ -10,10 +10,11 @@ use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
+use InnoGE\LaravelMsGraphMailbox\Contracts\MailboxFolder;
 use InnoGE\LaravelMsGraphMailbox\Enums\LifecycleEvent;
 use InnoGE\LaravelMsGraphMailbox\Jobs\RefreshSubscription;
 use InnoGE\LaravelMsGraphMailbox\Jobs\SyncFolder;
-use InnoGE\LaravelMsGraphMailbox\Models\MailboxFolder;
+use InnoGE\LaravelMsGraphMailbox\MailboxModels;
 
 /** @internal */
 final class WebhookController
@@ -42,7 +43,7 @@ final class WebhookController
             && is_string($notification['clientState'] ?? null));
 
         $folders = [];
-        MailboxFolder::query()
+        MailboxModels::folders()
             ->whereIn('subscription_id', array_column($notifications, 'subscriptionId'))
             ->each(function (MailboxFolder $folder) use (&$folders): void {
                 $folders[(string) $folder->subscription_id] = $folder;

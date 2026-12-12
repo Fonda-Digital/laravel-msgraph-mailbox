@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace InnoGE\LaravelMsGraphMailbox\Jobs;
 
-use InnoGE\LaravelMsGraphMailbox\Models\MailboxFolder;
+use InnoGE\LaravelMsGraphMailbox\Contracts\MailboxFolder;
 
 /** @internal */
 abstract class FolderJob extends GraphJob
