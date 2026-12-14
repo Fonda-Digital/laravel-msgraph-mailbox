@@ -8,6 +8,7 @@ use Closure;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
+use InnoGE\LaravelMsGraphMail\Graph\GraphCredentials;
 use InnoGE\LaravelMsGraphMailbox\Contracts\MessageGateway;
 use InnoGE\LaravelMsGraphMailbox\Exceptions\InvalidConfigurationException;
 use InnoGE\LaravelMsGraphMailbox\Exceptions\MailboxNotAllowedException;
@@ -18,6 +19,9 @@ final class MailboxManager
 {
     /** @var (Closure(): iterable<array-key, mixed>)|iterable<array-key, mixed>|null */
     private Closure|iterable|null $observed = null;
+
+    /** @var (Closure(string): GraphCredentials)|null */
+    private ?Closure $credentials = null;
 
     public function __construct(private readonly Container $container) {}
 
@@ -82,6 +86,27 @@ final class MailboxManager
     public function observe(Closure|iterable $mailboxes): void
     {
         $this->observed = $mailboxes;
+    }
+
+    /**
+     * Resolve the credentials per mailbox, e.g. to read the mailboxes of several Microsoft tenants with one
+     * multi-tenant Entra app. Without a resolver, the configured credentials are used.
+     *
+     * @param  Closure(string $mailbox): GraphCredentials  $resolver  Gets the lowercase address.
+     */
+    public function credentialsUsing(Closure $resolver): void
+    {
+        $this->credentials = $resolver;
+    }
+
+    /**
+     * The credentials of the given mailbox, or null for the configured ones.
+     *
+     * @internal
+     */
+    public function credentialsFor(string $address): ?GraphCredentials
+    {
+        return $this->credentials === null ? null : ($this->credentials)(ObservedMailbox::normalize($address));
     }
 
     /**

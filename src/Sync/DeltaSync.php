@@ -8,7 +8,6 @@ use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Contracts\Events\Dispatcher;
 use Illuminate\Http\Client\Response;
-use InnoGE\LaravelMsGraphMail\Graph\GraphClient;
 use InnoGE\LaravelMsGraphMail\Graph\InvalidResponseException;
 use InnoGE\LaravelMsGraphMail\Graph\UntrustedGraphLinkException;
 use InnoGE\LaravelMsGraphMailbox\Contracts\MailboxFolder;
@@ -22,6 +21,7 @@ use InnoGE\LaravelMsGraphMailbox\Events\MessageMoved;
 use InnoGE\LaravelMsGraphMailbox\Events\MessagePermanentlyDeleted;
 use InnoGE\LaravelMsGraphMailbox\Events\MessageReceived;
 use InnoGE\LaravelMsGraphMailbox\Folders;
+use InnoGE\LaravelMsGraphMailbox\GraphClients;
 use InnoGE\LaravelMsGraphMailbox\MailboxModels;
 
 /** @internal */
@@ -32,7 +32,7 @@ final readonly class DeltaSync
     private const array LOST_SYNC_STATE = ['syncStateNotFound', 'syncStateInvalid', 'resyncRequired'];
 
     public function __construct(
-        private GraphClient $graph,
+        private GraphClients $clients,
         private Folders $folders,
         private Dispatcher $events,
     ) {}
@@ -77,14 +77,16 @@ final readonly class DeltaSync
 
     private function fetch(MailboxFolder $folder): ?Response
     {
+        $graph = $this->clients->for($folder->mailbox);
+
         if ($folder->delta_link === null) {
-            $response = $this->graph->request(self::PAGE_SIZE)->get(
-                $this->graph->path('users', $folder->mailbox, 'mailFolders', (string) $folder->folder_id, 'messages', 'delta'),
+            $response = $graph->request(self::PAGE_SIZE)->get(
+                $graph->path('users', $folder->mailbox, 'mailFolders', (string) $folder->folder_id, 'messages', 'delta'),
                 ['$select' => 'changeKey'],
             );
         } else {
             try {
-                $response = $this->graph->request(self::PAGE_SIZE)->get($folder->delta_link);
+                $response = $graph->request(self::PAGE_SIZE)->get($folder->delta_link);
             } catch (UntrustedGraphLinkException) {
                 return null;
             }
@@ -171,8 +173,9 @@ final readonly class DeltaSync
 
     private function parentFolderId(MailboxFolder $folder, string $messageId): ?string
     {
-        $response = $this->graph->request()->get(
-            $this->graph->path('users', $folder->mailbox, 'messages', $messageId),
+        $graph = $this->clients->for($folder->mailbox);
+        $response = $graph->request()->get(
+            $graph->path('users', $folder->mailbox, 'messages', $messageId),
             ['$select' => 'parentFolderId'],
         );
 

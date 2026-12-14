@@ -16,6 +16,7 @@ use InnoGE\LaravelMsGraphMailbox\Testing\MailboxFake;
  * @method static void observe(\Closure|iterable<array-key, mixed> $mailboxes)
  * @method static list<\InnoGE\LaravelMsGraphMailbox\ObservedMailbox> observed()
  * @method static void routes()
+ * @method static void credentialsUsing(\Closure(string): \InnoGE\LaravelMsGraphMail\Graph\GraphCredentials $resolver)
  *
  * @see MailboxManager
  */

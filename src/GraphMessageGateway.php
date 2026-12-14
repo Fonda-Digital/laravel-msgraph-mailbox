@@ -23,12 +23,12 @@ final readonly class GraphMessageGateway implements MessageGateway
 {
     private const string FIELDS = 'id,subject,from,sender,toRecipients,ccRecipients,receivedDateTime,sentDateTime,internetMessageId,conversationId,bccRecipients,replyTo,bodyPreview,hasAttachments,internetMessageHeaders,isRead,flag,categories,parentFolderId';
 
-    public function __construct(private GraphClient $graph, private Folders $folders) {}
+    public function __construct(private GraphClients $clients, private Folders $folders) {}
 
     public function find(string $mailbox, string $messageId): array
     {
-        $message = $this->graph->request()
-            ->get($this->graph->path('users', $mailbox, 'messages', $messageId), ['$select' => self::FIELDS])
+        $message = $this->graph($mailbox)->request()
+            ->get($this->graph($mailbox)->path('users', $mailbox, 'messages', $messageId), ['$select' => self::FIELDS])
             ->throw()
             ->json();
 
@@ -42,18 +42,18 @@ final readonly class GraphMessageGateway implements MessageGateway
 
     public function page(string $mailbox, WellKnownFolder|string $folder, ?DateTimeInterface $since, ?string $next): array
     {
-        if ($next !== null && ! Str::startsWith(Str::lower(rawurldecode((string) parse_url($next, PHP_URL_PATH))), Str::lower('/v1.0'.$this->graph->path('users', $mailbox).'/'))) {
+        if ($next !== null && ! Str::startsWith(Str::lower(rawurldecode((string) parse_url($next, PHP_URL_PATH))), Str::lower('/v1.0'.$this->graph($mailbox)->path('users', $mailbox).'/'))) {
             throw new InvalidArgumentException("The next link does not belong to mailbox [{$mailbox}].");
         }
 
         $page = ($next === null
-            ? $this->graph->request()->get($this->graph->path('users', $mailbox, 'mailFolders', $this->destination($mailbox, $folder, false), 'messages'), array_filter([
+            ? $this->graph($mailbox)->request()->get($this->graph($mailbox)->path('users', $mailbox, 'mailFolders', $this->destination($mailbox, $folder, false), 'messages'), array_filter([
                 '$select' => self::FIELDS,
                 '$top' => 50,
                 '$orderby' => 'receivedDateTime desc',
                 '$filter' => $since === null ? null : 'receivedDateTime ge '.CarbonImmutable::instance($since)->toIso8601ZuluString(),
             ]))
-            : $this->graph->request()->get($next))
+            : $this->graph($mailbox)->request()->get($next))
             ->throw()
             ->json();
 
@@ -69,8 +69,8 @@ final readonly class GraphMessageGateway implements MessageGateway
 
     public function reply(string $mailbox, string $messageId, string $html, bool $all, array $attachments): void
     {
-        $draft = $this->graph->request('outlook.body-content-type="html"')
-            ->post($this->graph->path('users', $mailbox, 'messages', $messageId, $all ? 'createReplyAll' : 'createReply'))
+        $draft = $this->graph($mailbox)->request('outlook.body-content-type="html"')
+            ->post($this->graph($mailbox)->path('users', $mailbox, 'messages', $messageId, $all ? 'createReplyAll' : 'createReply'))
             ->throw()
             ->json();
 
@@ -91,8 +91,8 @@ final readonly class GraphMessageGateway implements MessageGateway
 
             // Graph accepts attachments up to 3 MB in a single request; larger files need an upload session.
             foreach ($attachments as $attachment) {
-                $this->graph->request()
-                    ->post($this->graph->path('users', $mailbox, 'messages', $draft['id'], 'attachments'), [
+                $this->graph($mailbox)->request()
+                    ->post($this->graph($mailbox)->path('users', $mailbox, 'messages', $draft['id'], 'attachments'), [
                         '@odata.type' => '#microsoft.graph.fileAttachment',
                         'name' => $attachment['name'],
                         'contentType' => $attachment['contentType'],
@@ -101,9 +101,9 @@ final readonly class GraphMessageGateway implements MessageGateway
                     ->throw();
             }
 
-            $this->graph->request()->post($this->graph->path('users', $mailbox, 'messages', $draft['id'], 'send'))->throw();
+            $this->graph($mailbox)->request()->post($this->graph($mailbox)->path('users', $mailbox, 'messages', $draft['id'], 'send'))->throw();
         } catch (Throwable $exception) {
-            rescue(fn () => $this->graph->request()->delete($this->graph->path('users', $mailbox, 'messages', $draft['id'])), report: false);
+            rescue(fn () => $this->graph($mailbox)->request()->delete($this->graph($mailbox)->path('users', $mailbox, 'messages', $draft['id'])), report: false);
 
             throw $exception;
         }
@@ -113,8 +113,8 @@ final readonly class GraphMessageGateway implements MessageGateway
     {
         $field = $unique ? 'uniqueBody' : 'body';
 
-        $content = $this->graph->request("outlook.body-content-type=\"{$type->value}\"")
-            ->get($this->graph->path('users', $mailbox, 'messages', $messageId), ['$select' => $field])
+        $content = $this->graph($mailbox)->request("outlook.body-content-type=\"{$type->value}\"")
+            ->get($this->graph($mailbox)->path('users', $mailbox, 'messages', $messageId), ['$select' => $field])
             ->throw()
             ->json("{$field}.content");
 
@@ -123,8 +123,8 @@ final readonly class GraphMessageGateway implements MessageGateway
 
     public function attachments(string $mailbox, string $messageId): array
     {
-        $attachments = $this->graph->request()
-            ->get($this->graph->path('users', $mailbox, 'messages', $messageId, 'attachments'), ['$select' => 'id,name,contentType,size,isInline'])
+        $attachments = $this->graph($mailbox)->request()
+            ->get($this->graph($mailbox)->path('users', $mailbox, 'messages', $messageId, 'attachments'), ['$select' => 'id,name,contentType,size,isInline'])
             ->throw()
             ->json('value');
 
@@ -134,25 +134,25 @@ final readonly class GraphMessageGateway implements MessageGateway
 
     public function attachmentContent(string $mailbox, string $messageId, string $attachmentId): StreamInterface
     {
-        return $this->stream($this->graph->path('users', $mailbox, 'messages', $messageId, 'attachments', $attachmentId).'/$value');
+        return $this->stream($mailbox, $this->graph($mailbox)->path('users', $mailbox, 'messages', $messageId, 'attachments', $attachmentId).'/$value');
     }
 
     public function mime(string $mailbox, string $messageId): StreamInterface
     {
-        return $this->stream($this->graph->path('users', $mailbox, 'messages', $messageId).'/$value');
+        return $this->stream($mailbox, $this->graph($mailbox)->path('users', $mailbox, 'messages', $messageId).'/$value');
     }
 
     public function move(string $mailbox, string $messageId, WellKnownFolder|string $folder, bool $createMissing): void
     {
-        $this->graph->request()
-            ->post($this->graph->path('users', $mailbox, 'messages', $messageId, 'move'), ['destinationId' => $this->destination($mailbox, $folder, $createMissing)])
+        $this->graph($mailbox)->request()
+            ->post($this->graph($mailbox)->path('users', $mailbox, 'messages', $messageId, 'move'), ['destinationId' => $this->destination($mailbox, $folder, $createMissing)])
             ->throw();
     }
 
     public function copy(string $mailbox, string $messageId, WellKnownFolder|string $folder, bool $createMissing): string
     {
-        $id = $this->graph->request()
-            ->post($this->graph->path('users', $mailbox, 'messages', $messageId, 'copy'), ['destinationId' => $this->destination($mailbox, $folder, $createMissing)])
+        $id = $this->graph($mailbox)->request()
+            ->post($this->graph($mailbox)->path('users', $mailbox, 'messages', $messageId, 'copy'), ['destinationId' => $this->destination($mailbox, $folder, $createMissing)])
             ->throw()
             ->json('id');
 
@@ -185,8 +185,8 @@ final readonly class GraphMessageGateway implements MessageGateway
 
     public function permanentDelete(string $mailbox, string $messageId): void
     {
-        $this->graph->request()
-            ->post($this->graph->path('users', $mailbox, 'messages', $messageId, 'permanentDelete'))
+        $this->graph($mailbox)->request()
+            ->post($this->graph($mailbox)->path('users', $mailbox, 'messages', $messageId, 'permanentDelete'))
             ->throw();
     }
 
@@ -195,9 +195,9 @@ final readonly class GraphMessageGateway implements MessageGateway
      */
     private function patch(string $mailbox, string $messageId, array $changes): void
     {
-        $this->graph->request()
+        $this->graph($mailbox)->request()
             ->retry(3, 1000, fn (Throwable $exception) => $exception instanceof RequestException && $exception->response->status() === 412)
-            ->patch($this->graph->path('users', $mailbox, 'messages', $messageId), $changes)
+            ->patch($this->graph($mailbox)->path('users', $mailbox, 'messages', $messageId), $changes)
             ->throw();
     }
 
@@ -208,13 +208,18 @@ final readonly class GraphMessageGateway implements MessageGateway
         return $folder instanceof WellKnownFolder ? $folder->value : $this->folders->id($mailbox, $folder, $createMissing);
     }
 
-    private function stream(string $path): StreamInterface
+    private function stream(string $mailbox, string $path): StreamInterface
     {
-        return $this->graph->request()
+        return $this->graph($mailbox)->request()
             ->withOptions(['stream' => true])
             ->get($path)
             ->throw()
             ->toPsrResponse()
             ->getBody();
+    }
+
+    private function graph(string $mailbox): GraphClient
+    {
+        return $this->clients->for($mailbox);
     }
 }

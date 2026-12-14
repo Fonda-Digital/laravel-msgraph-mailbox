@@ -152,6 +152,50 @@ Mailbox::observe(fn () => Team::pluck('support_mailbox'));
 ```
 
 <a name="going-live"></a>
+### Observing Mailboxes of Several Microsoft Tenants
+
+To read the mailboxes of other organisations, for example your customers', register one multi-tenant Entra app
+("Accounts in any organizational directory") with the application permission `Mail.Read`. Each organisation's admin
+grants consent once through `https://login.microsoftonline.com/{tenant}/v2.0/adminconsent?client_id=…`. The app then
+reads every mailbox with an app-only token for the tenant that mailbox belongs to: the same client id and secret,
+another tenant id.
+
+Tell the package which tenant a mailbox belongs to with `Mailbox::credentialsUsing()` in a service provider. It
+receives the lowercase address; without a resolver the configured `credentials` are used, and they are then only
+required once a mailbox is used.
+
+```php
+use InnoGE\LaravelMsGraphMail\Graph\ClientSecret;
+use InnoGE\LaravelMsGraphMail\Graph\GraphCredentials;
+use InnoGE\LaravelMsGraphMailbox\Facades\Mailbox;
+
+Mailbox::credentialsUsing(fn (string $mailbox): GraphCredentials => new GraphCredentials(
+    tenantId: CustomerMailbox::where('address', $mailbox)->firstOrFail()->entra_tenant_id,
+    clientId: config('services.graph.client_id'),
+    authentication: new ClientSecret(config('services.graph.client_secret')),
+));
+```
+
+Keep resolving a mailbox's credentials after you stop observing it: the hourly subscribe run still deletes its
+subscription with them.
+
+`Mail.Read` as an application permission covers every mailbox of the tenant. Ask each organisation to limit the app
+to the chosen mailboxes with [Exchange RBAC for Applications](https://learn.microsoft.com/exchange/permissions-exo/application-rbac).
+
+#### Losing Access
+
+An organisation can withdraw its consent, delete a mailbox or move it out of the app's RBAC scope. The package then
+fires `MailboxAccessLost` (`mailbox`, `reason`) at most once a day per mailbox, and a job that runs into it fails at
+once instead of retrying. It counts as lost access when the token request fails with an `AADSTS` error, Graph answers
+401 or 403, or Graph answers 404 with `ErrorInvalidUser` or `MailboxNotEnabledForRESTAPI`. Stop observing the mailbox
+until access is back:
+
+```php
+Event::listen(function (MailboxAccessLost $event) {
+    CustomerMailbox::where('address', $event->mailbox)->update(['access_lost_at' => now()]);
+});
+```
+
 ### Going Live
 
 Run the subscribe command whenever you deploy. It creates, renews and removes Microsoft Graph subscriptions to match

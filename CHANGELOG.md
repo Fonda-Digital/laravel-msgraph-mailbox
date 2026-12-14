@@ -2,6 +2,11 @@
 
 All notable changes to `laravel-msgraph-mailbox` will be documented in this file.
 
+## Unreleased
+
+* `Mailbox::credentialsUsing()` resolves the credentials per mailbox, to observe the mailboxes of several Microsoft tenants with one multi-tenant Entra app. Missing configured credentials only fail once a mailbox uses them.
+* `MailboxAccessLost` fires (at most once a day per mailbox) when consent was withdrawn or a mailbox is gone or out of scope; jobs fail at once instead of retrying. Graph answering 403 now counts as lost access.
+
 ## v1.2.0 - 2026-12-12
 
 ### What's Changed

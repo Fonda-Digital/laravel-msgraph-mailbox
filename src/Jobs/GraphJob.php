@@ -5,9 +5,14 @@ declare(strict_types=1);
 namespace InnoGE\LaravelMsGraphMailbox\Jobs;
 
 use Carbon\CarbonImmutable;
+use Closure;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
+use Illuminate\Http\Client\RequestException;
+use InnoGE\LaravelMsGraphMailbox\Events\MailboxAccessLost;
+use InnoGE\LaravelMsGraphMailbox\Exceptions\MailboxAccessDeniedException;
 use InnoGE\LaravelMsGraphMailbox\Jobs\Middleware\ThrottleGraphRequests;
+use Throwable;
 
 /** @internal */
 abstract class GraphJob implements ShouldQueue
@@ -38,6 +43,31 @@ abstract class GraphJob implements ShouldQueue
      */
     public function middleware(): array
     {
-        return [new ThrottleGraphRequests($this->mailbox())];
+        return [
+            new ThrottleGraphRequests($this->mailbox()),
+            // Lost access does not come back on a retry: fail at once instead of retrying for hours.
+            function (self $job, Closure $next): mixed {
+                try {
+                    return $next($job);
+                } catch (RequestException $exception) {
+                    $denied = MailboxAccessDeniedException::from($exception, $job->mailbox());
+
+                    if ($denied === null) {
+                        throw $exception;
+                    }
+
+                    $job->fail($denied);
+
+                    return null;
+                }
+            },
+        ];
+    }
+
+    public function failed(?Throwable $exception): void
+    {
+        if ($exception instanceof MailboxAccessDeniedException) {
+            MailboxAccessLost::dispatchOnce($exception->mailbox, $exception->reason);
+        }
     }
 }

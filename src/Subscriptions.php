@@ -8,10 +8,11 @@ use Carbon\CarbonImmutable;
 use Closure;
 use Exception;
 use Illuminate\Support\Str;
-use InnoGE\LaravelMsGraphMail\Graph\GraphClient;
 use InnoGE\LaravelMsGraphMail\Graph\InvalidResponseException;
 use InnoGE\LaravelMsGraphMailbox\Contracts\MailboxFolder;
 use InnoGE\LaravelMsGraphMailbox\Enums\ChangeType;
+use InnoGE\LaravelMsGraphMailbox\Events\MailboxAccessLost;
+use InnoGE\LaravelMsGraphMailbox\Exceptions\MailboxAccessDeniedException;
 
 /** @internal */
 final readonly class Subscriptions
@@ -19,7 +20,7 @@ final readonly class Subscriptions
     private const int MAX_LIFETIME_MINUTES = 10070;
 
     public function __construct(
-        private GraphClient $graph,
+        private GraphClients $clients,
         private Folders $folders,
         private MailboxManager $mailboxes,
     ) {}
@@ -57,7 +58,13 @@ final readonly class Subscriptions
             ->whereNotIn('id', $observed)
             ->eachById(function (MailboxFolder $row) use (&$actions): void {
                 $actions[] = $this->attempt($row, function () use ($row): string {
-                    $this->unsubscribe($row);
+                    try {
+                        $this->unsubscribe($row);
+                    } catch (Exception $exception) {
+                        // A subscription the app may no longer reach is gone for it anyway; keeping the row would fail every run.
+                        throw_if(MailboxAccessDeniedException::from($exception, $row->mailbox) === null, $exception);
+                    }
+
                     $row->delete();
 
                     return 'removed';
@@ -70,8 +77,9 @@ final readonly class Subscriptions
     public function refresh(MailboxFolder $folder): void
     {
         if ($folder->subscription_id !== null) {
+            $graph = $this->clients->for($folder->mailbox);
             $expiresAt = $this->expiry();
-            $response = $this->graph->request()->patch($this->graph->path('subscriptions', $folder->subscription_id), [
+            $response = $graph->request()->patch($graph->path('subscriptions', $folder->subscription_id), [
                 'expirationDateTime' => $expiresAt->toIso8601ZuluString(),
             ]);
 
@@ -93,7 +101,8 @@ final readonly class Subscriptions
             return;
         }
 
-        $response = $this->graph->request()->delete($this->graph->path('subscriptions', $folder->subscription_id));
+        $graph = $this->clients->for($folder->mailbox);
+        $response = $graph->request()->delete($graph->path('subscriptions', $folder->subscription_id));
         if (! $response->notFound()) {
             $response->throw();
         }
@@ -114,9 +123,15 @@ final readonly class Subscriptions
             $action = $work();
             $failed = false;
         } catch (Exception $exception) {
-            report($exception);
-            $action = Str::of($exception->getMessage())->before("\n")->limit(120)->prepend('failed: ')->value();
             $failed = true;
+
+            if (($denied = MailboxAccessDeniedException::from($exception, $folder->mailbox)) !== null) {
+                MailboxAccessLost::dispatchOnce($denied->mailbox, $denied->reason);
+                $action = Str::of($denied->reason)->limit(120)->prepend('access lost: ')->value();
+            } else {
+                report($exception);
+                $action = Str::of($exception->getMessage())->before("\n")->limit(120)->prepend('failed: ')->value();
+            }
         }
 
         return ['mailbox' => $folder->mailbox, 'folder' => $folder->folder, 'action' => $action, 'failed' => $failed];
@@ -156,7 +171,7 @@ final readonly class Subscriptions
         $expiresAt = $this->expiry();
         $notificationUrl = config('msgraph-mailbox.webhooks.notification_url') ?: route('msgraph-mailbox.webhook');
 
-        $subscriptionId = $this->graph->request()
+        $subscriptionId = $this->clients->for($folder->mailbox)->request()
             ->post('/subscriptions', [
                 'changeType' => $folder->change_types->map(fn (ChangeType $type) => $type->value)->implode(','),
                 'notificationUrl' => $notificationUrl,

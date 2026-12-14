@@ -21,6 +21,9 @@ use Spatie\LaravelPackageTools\PackageServiceProvider;
 
 final class MailboxServiceProvider extends PackageServiceProvider
 {
+    /** @internal Graph returns ids that survive a move, which the package relies on. */
+    public const array GRAPH_PREFERENCES = ['IdType="ImmutableId"'];
+
     public function configurePackage(Package $package): void
     {
         $package
@@ -38,7 +41,7 @@ final class MailboxServiceProvider extends PackageServiceProvider
 
     public function packageRegistered(): void
     {
-        $this->app->singleton(GraphClient::class, fn () => new GraphClient($this->credentials(), ['IdType="ImmutableId"']));
+        $this->app->singleton(GraphClient::class, fn () => new GraphClient($this->credentials(), self::GRAPH_PREFERENCES));
         $this->app->singleton(MailboxManager::class);
         $this->app->bind(MessageGateway::class, GraphMessageGateway::class);
     }

@@ -165,7 +165,7 @@ it('keeps reconciling the other folders when one fails', function () {
     ]);
     subscriptionRoutes([
         'GET /users/info@example.com/mailFolders' => Http::response(['value' => []]),
-        'GET /users/sales@example.com/mailFolders/inbox' => Http::response([], 403),
+        'GET /users/sales@example.com/mailFolders/inbox' => Http::response([], 400),
         'DELETE /subscriptions/*' => fn (Request $request) => Http::response([], Str::endsWith($request->url(), 'sub-broken') ? 500 : 204),
     ]);
     mailboxFolder(['mailbox' => 'sales@example.com', 'folder_id' => null, 'subscription_id' => 'sub-sales']);
@@ -183,7 +183,7 @@ it('keeps reconciling the other folders when one fails', function () {
         'old@example.com' => false,
     ])
         ->and($actions[0])->toMatchArray(['folder' => 'Missing'])
-        ->and($actions[1]['action'])->toStartWith('failed: HTTP request returned status code 403')
+        ->and($actions[1]['action'])->toStartWith('failed: HTTP request returned status code 400')
         ->and($actions[2]['action'])->toBe('renewed')
         ->and($actions[4]['action'])->toBe('removed')
         ->and(MailboxFolder::orderBy('mailbox')->pluck('subscription_id', 'mailbox')->all())->toBe(['broken@example.com' => 'sub-broken', 'sales@example.com' => 'sub-sales', 'support@example.com' => 'sub-support']);

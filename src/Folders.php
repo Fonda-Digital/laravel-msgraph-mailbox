@@ -6,7 +6,6 @@ namespace InnoGE\LaravelMsGraphMailbox;
 
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
-use InnoGE\LaravelMsGraphMail\Graph\GraphClient;
 use InnoGE\LaravelMsGraphMail\Graph\InvalidResponseException;
 use InnoGE\LaravelMsGraphMailbox\Contracts\MailboxFolder;
 use InnoGE\LaravelMsGraphMailbox\Enums\WellKnownFolder;
@@ -18,7 +17,7 @@ final readonly class Folders
 {
     private const int CACHE_SECONDS = 3600;
 
-    public function __construct(private GraphClient $graph) {}
+    public function __construct(private GraphClients $clients) {}
 
     public static function key(WellKnownFolder|string $folder): string
     {
@@ -60,22 +59,25 @@ final readonly class Folders
 
     private function wellKnownId(string $mailbox, WellKnownFolder $folder): string
     {
-        return $this->string($this->graph->request()
-            ->get($this->graph->path('users', $mailbox, 'mailFolders', $folder->value), ['$select' => 'id'])
+        $graph = $this->clients->for($mailbox);
+
+        return $this->string($graph->request()
+            ->get($graph->path('users', $mailbox, 'mailFolders', $folder->value), ['$select' => 'id'])
             ->throw()
             ->json('id'));
     }
 
     private function resolvePath(string $mailbox, string $path, bool $createMissing): string
     {
+        $graph = $this->clients->for($mailbox);
         $parentId = null;
 
         foreach (Str::of($path)->explode('/') as $name) {
             $collection = $parentId === null
-                ? $this->graph->path('users', $mailbox, 'mailFolders')
-                : $this->graph->path('users', $mailbox, 'mailFolders', $parentId, 'childFolders');
+                ? $graph->path('users', $mailbox, 'mailFolders')
+                : $graph->path('users', $mailbox, 'mailFolders', $parentId, 'childFolders');
 
-            $id = $this->graph->request()
+            $id = $graph->request()
                 ->get($collection, ['$filter' => "displayName eq '".Str::replace("'", "''", $name)."'", '$select' => 'id'])
                 ->throw()
                 ->json('value.0.id');
@@ -84,7 +86,7 @@ final readonly class Folders
                 throw new FolderNotFoundException($mailbox, $path);
             }
 
-            $parentId = $this->string($id ?? $this->graph->request()->post($collection, ['displayName' => $name])->throw()->json('id'));
+            $parentId = $this->string($id ?? $graph->request()->post($collection, ['displayName' => $name])->throw()->json('id'));
         }
 
         return (string) $parentId;
